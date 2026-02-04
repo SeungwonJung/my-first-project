@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>뫼비우스 띠 애니메이션</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            overflow: hidden;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+        }
+        canvas {
+            display: block;
+        }
+        .info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #fff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-size: 14px;
+            opacity: 0.8;
+        }
+        .info h1 {
+            font-size: 24px;
+            margin-bottom: 10px;
+            text-shadow: 0 0 10px rgba(100, 200, 255, 0.5);
+        }
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: #fff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-size: 12px;
+            opacity: 0.6;
+        }
+    </style>
+</head>
+<body>
+    <div class="info">
+        <h1>뫼비우스 띠</h1>
+        <p>Möbius Strip Animation</p>
+    </div>
+    <div class="controls">
+        마우스 드래그: 회전 | 휠: 줌
+    </div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // Scene setup
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        // Camera position
+        camera.position.set(0, 2, 5);
+
+        // Orbit controls
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+
+        // Möbius strip parametric function
+        function createMobiusStrip(segments = 200, width = 0.4) {
+            const geometry = new THREE.BufferGeometry();
+            const vertices = [];
+            const colors = [];
+            const indices = [];
+
+            const strips = 50; // Width segments
+
+            for (let i = 0; i <= segments; i++) {
+                const u = (i / segments) * Math.PI * 2;
+
+                for (let j = 0; j <= strips; j++) {
+                    const v = (j / strips - 0.5) * width;
+
+                    // Möbius strip parametric equations
+                    const x = (1 + v * Math.cos(u / 2)) * Math.cos(u);
+                    const y = (1 + v * Math.cos(u / 2)) * Math.sin(u);
+                    const z = v * Math.sin(u / 2);
+
+                    vertices.push(x, y, z);
+
+                    // Rainbow color based on position
+                    const hue = i / segments;
+                    const color = new THREE.Color();
+                    color.setHSL(hue, 0.8, 0.6);
+                    colors.push(color.r, color.g, color.b);
+                }
+            }
+
+            // Create faces
+            for (let i = 0; i < segments; i++) {
+                for (let j = 0; j < strips; j++) {
+                    const a = i * (strips + 1) + j;
+                    const b = a + strips + 1;
+                    const c = a + 1;
+                    const d = b + 1;
+
+                    indices.push(a, b, c);
+                    indices.push(b, d, c);
+                }
+            }
+
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            geometry.setIndex(indices);
+            geometry.computeVertexNormals();
+
+            return geometry;
+        }
+
+        // Create Möbius strip mesh
+        const mobiusGeometry = createMobiusStrip();
+
+        // Material with vertex colors and two-sided rendering
+        const mobiusMaterial = new THREE.MeshPhongMaterial({
+            vertexColors: true,
+            side: THREE.DoubleSide,
+            shininess: 100,
+            specular: 0x444444
+        });
+
+        const mobiusStrip = new THREE.Mesh(mobiusGeometry, mobiusMaterial);
+        scene.add(mobiusStrip);
+
+        // Wireframe version
+        const wireframeMaterial = new THREE.MeshBasicMaterial({
+            color: 0xffffff,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.1
+        });
+        const wireframeMesh = new THREE.Mesh(mobiusGeometry.clone(), wireframeMaterial);
+        scene.add(wireframeMesh);
+
+        // Lights
+        const ambientLight = new THREE.AmbientLight(0x404040, 0.5);
+        scene.add(ambientLight);
+
+        const pointLight1 = new THREE.PointLight(0xff6b6b, 1, 100);
+        pointLight1.position.set(5, 5, 5);
+        scene.add(pointLight1);
+
+        const pointLight2 = new THREE.PointLight(0x4ecdc4, 1, 100);
+        pointLight2.position.set(-5, -5, 5);
+        scene.add(pointLight2);
+
+        const pointLight3 = new THREE.PointLight(0xffe66d, 0.5, 100);
+        pointLight3.position.set(0, 5, -5);
+        scene.add(pointLight3);
+
+        // Particle system around the strip
+        const particleCount = 500;
+        const particleGeometry = new THREE.BufferGeometry();
+        const particlePositions = new Float32Array(particleCount * 3);
+        const particleColors = new Float32Array(particleCount * 3);
+
+        for (let i = 0; i < particleCount; i++) {
+            const theta = Math.random() * Math.PI * 2;
+            const radius = 1.5 + Math.random() * 2;
+
+            particlePositions[i * 3] = Math.cos(theta) * radius;
+            particlePositions[i * 3 + 1] = (Math.random() - 0.5) * 2;
+            particlePositions[i * 3 + 2] = Math.sin(theta) * radius;
+
+            const color = new THREE.Color();
+            color.setHSL(Math.random(), 0.8, 0.7);
+            particleColors[i * 3] = color.r;
+            particleColors[i * 3 + 1] = color.g;
+            particleColors[i * 3 + 2] = color.b;
+        }
+
+        particleGeometry.setAttribute('position', new THREE.Float32BufferAttribute(particlePositions, 3));
+        particleGeometry.setAttribute('color', new THREE.Float32BufferAttribute(particleColors, 3));
+
+        const particleMaterial = new THREE.PointsMaterial({
+            size: 0.03,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.8,
+            blending: THREE.AdditiveBlending
+        });
+
+        const particles = new THREE.Points(particleGeometry, particleMaterial);
+        scene.add(particles);
+
+        // Traveling point on the Möbius strip
+        const travelerGeometry = new THREE.SphereGeometry(0.08, 16, 16);
+        const travelerMaterial = new THREE.MeshBasicMaterial({
+            color: 0xffffff,
+            emissive: 0xffffff
+        });
+        const traveler = new THREE.Mesh(travelerGeometry, travelerMaterial);
+        scene.add(traveler);
+
+        // Glow effect for traveler
+        const glowGeometry = new THREE.SphereGeometry(0.15, 16, 16);
+        const glowMaterial = new THREE.MeshBasicMaterial({
+            color: 0x00ffff,
+            transparent: true,
+            opacity: 0.3
+        });
+        const glow = new THREE.Mesh(glowGeometry, glowMaterial);
+        scene.add(glow);
+
+        // Trail for the traveler
+        const trailLength = 100;
+        const trailPositions = new Float32Array(trailLength * 3);
+        const trailGeometry = new THREE.BufferGeometry();
+        trailGeometry.setAttribute('position', new THREE.Float32BufferAttribute(trailPositions, 3));
+
+        const trailMaterial = new THREE.LineBasicMaterial({
+            color: 0x00ffff,
+            transparent: true,
+            opacity: 0.5
+        });
+        const trail = new THREE.Line(trailGeometry, trailMaterial);
+        scene.add(trail);
+
+        let trailIndex = 0;
+        const trailHistory = [];
+
+        // Animation
+        let time = 0;
+        let travelerU = 0;
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            time += 0.01;
+            travelerU += 0.005;
+
+            // Rotate the Möbius strip
+            mobiusStrip.rotation.x = Math.sin(time * 0.3) * 0.2;
+            mobiusStrip.rotation.y += 0.005;
+            wireframeMesh.rotation.copy(mobiusStrip.rotation);
+
+            // Move lights
+            pointLight1.position.x = Math.sin(time) * 5;
+            pointLight1.position.z = Math.cos(time) * 5;
+            pointLight2.position.x = Math.sin(time + Math.PI) * 5;
+            pointLight2.position.z = Math.cos(time + Math.PI) * 5;
+
+            // Animate particles
+            const positions = particles.geometry.attributes.position.array;
+            for (let i = 0; i < particleCount; i++) {
+                const i3 = i * 3;
+                positions[i3 + 1] += Math.sin(time + i * 0.1) * 0.002;
+            }
+            particles.geometry.attributes.position.needsUpdate = true;
+            particles.rotation.y += 0.001;
+
+            // Move traveler along the Möbius strip
+            const u = travelerU % (Math.PI * 4); // Complete loop requires 4π
+            const v = 0;
+            const travelerX = (1 + v * Math.cos(u / 2)) * Math.cos(u);
+            const travelerY = (1 + v * Math.cos(u / 2)) * Math.sin(u);
+            const travelerZ = v * Math.sin(u / 2);
+
+            // Apply the same rotation as the strip
+            const pos = new THREE.Vector3(travelerX, travelerY, travelerZ);
+            pos.applyEuler(mobiusStrip.rotation);
+
+            traveler.position.copy(pos);
+            glow.position.copy(pos);
+
+            // Update trail
+            trailHistory.push(pos.clone());
+            if (trailHistory.length > trailLength) {
+                trailHistory.shift();
+            }
+
+            const trailPositionsArray = trail.geometry.attributes.position.array;
+            for (let i = 0; i < trailHistory.length; i++) {
+                trailPositionsArray[i * 3] = trailHistory[i].x;
+                trailPositionsArray[i * 3 + 1] = trailHistory[i].y;
+                trailPositionsArray[i * 3 + 2] = trailHistory[i].z;
+            }
+            trail.geometry.attributes.position.needsUpdate = true;
+            trail.geometry.setDrawRange(0, trailHistory.length);
+
+            // Pulse glow
+            glow.scale.setScalar(1 + Math.sin(time * 5) * 0.2);
+
+            // Change traveler color
+            const hue = (travelerU / (Math.PI * 4)) % 1;
+            travelerMaterial.color.setHSL(hue, 1, 0.5);
+            glowMaterial.color.setHSL(hue, 1, 0.5);
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Start animation
+        animate();
+    </script>
+</body>
+</html>
